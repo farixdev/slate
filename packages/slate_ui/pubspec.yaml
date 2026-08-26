@@ -1,0 +1,19 @@
+name: slate_ui
+description: The slate design system — colour, type, spacing, motion, and the shared component set used by both the phone app and the Windows companion.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,11 @@
+# The desktop suite drives the real machine: it binds the well-known discovery
+# port and it moves the actual Windows cursor. Running test files in parallel
+# means two companions answering the same broadcast and two suites fighting over
+# one pointer, which fails for reasons that have nothing to do with the code.
+#
+# The whole suite takes well under a minute serially, so this costs nothing.
+concurrency: 1
+
+# Generous, because the end-to-end tests wait on real sockets and real handshakes
+# rather than on a fake clock.
+timeout: 90s

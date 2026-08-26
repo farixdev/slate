@@ -1,0 +1,37 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock.bak
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# Windows build intermediates
+desktop/windows/flutter/ephemeral/
+
+# Android
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/key.properties
+*.jks
+*.keystore
+
+# iOS / macOS
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/ios/Flutter/Flutter.framework
+mobile/ios/Flutter/Flutter.podspec
+**/*.mode1v3
+**/*.mode2v3
+**/*.pbxuser
+**/xcuserdata/
+
+# OS noise
+.DS_Store
+Thumbs.db

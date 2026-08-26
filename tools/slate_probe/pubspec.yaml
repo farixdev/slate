@@ -1,0 +1,16 @@
+name: slate_probe
+description: A headless virtual phone, for exercising the slate companion without a device.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  slate_client:
+    path: ../../packages/slate_client
+  slate_protocol:
+    path: ../../packages/slate_protocol
+
+dev_dependencies:
+  lints: ^6.0.0
