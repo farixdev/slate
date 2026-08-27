@@ -15,6 +15,14 @@ import 'package:win32/win32.dart';
 /// suite grabbing the developer's cursor. The end-to-end suite covers the real
 /// `SendInput` path separately.
 class _FakeSink implements InputSink {
+
+  @override
+  InputResult lockWorkStation() {
+    locked++;
+    return const InputResult.ok();
+  }
+
+  int locked = 0;
   final List<({int dx, int dy})> relativeMoves = [];
   final List<({int x, int y})> absoluteMoves = [];
   final List<int> buttonsDown = [];
@@ -115,6 +123,7 @@ class _FakeSink implements InputSink {
 }
 
 void main() {
+  _systemActionTests();
   late _FakeSink sink;
 
   InputInjector injectorWith({
@@ -418,7 +427,7 @@ void main() {
       final injector = injectorWith(
         bindings: GestureBindings.defaults.withBinding(
           const GestureTrigger(GestureKind.swipeUp, 3),
-          GestureAction.none,
+          SystemAction.none,
         ),
       );
       injector.apply(const GestureEvent(GestureKind.swipeUp, fingers: 3));
@@ -430,7 +439,7 @@ void main() {
       final injector = injectorWith(
         bindings: GestureBindings.defaults.withBinding(
           const GestureTrigger(GestureKind.swipeUp, 3),
-          GestureAction.mute,
+          SystemAction.mute,
         ),
       );
       injector.apply(const GestureEvent(GestureKind.swipeUp, fingers: 3));
@@ -564,6 +573,75 @@ void main() {
         ..apply(const CursorMoveEvent(10, 0));
 
       expect(sink.absoluteMoves, hasLength(1));
+    });
+  });
+}
+
+void _systemActionTests() {
+  group('system actions', () {
+    late _FakeSink sink;
+    late InputInjector injector;
+
+    setUp(() {
+      sink = _FakeSink();
+      injector = InputInjector(input: sink);
+    });
+
+    test('an action with a keystroke sends that keystroke', () {
+      injector.apply(const SystemActionEvent(SystemAction.playPause));
+      expect(sink.chords, hasLength(1));
+      expect(sink.chords.single.key, 0xB3); // VK_MEDIA_PLAY_PAUSE
+    });
+
+    test('seeking sends a bare arrow, never a media or modified key', () {
+      injector.apply(const SystemActionEvent(SystemAction.seekForward));
+      injector.apply(const SystemActionEvent(SystemAction.seekBackward));
+
+      expect(sink.chords.map((c) => c.key), [0x27, 0x25]); // Right, Left
+      // Alt+arrow is browser navigation and would leave the page mid-video;
+      // the media keys change track. Both are worse than seeking the wrong
+      // number of seconds, so a seek must go out unmodified.
+      expect(sink.chords.every((c) => c.modifiers.isEmpty), isTrue);
+    });
+
+    test('locking calls the API rather than sending Win+L', () {
+      injector.apply(const SystemActionEvent(SystemAction.lockScreen));
+      expect(sink.locked, 1);
+      // Win+L never reaches injected input, so a keystroke here would be a
+      // silent no-op.
+      expect(sink.chords, isEmpty);
+    });
+
+    test('latched modifiers are released before the action fires', () {
+      // The phone's key bar latches modifiers: they are held on this end until
+      // it says otherwise. Without releasing them, Play/Pause goes out as
+      // Shift+Play/Pause and the button appears to work only sometimes.
+      injector.apply(
+        const KeyEvent(0x10, action: KeyAction.down), // Shift down
+      );
+      sink.chords.clear();
+
+      injector.apply(const SystemActionEvent(SystemAction.playPause));
+
+      expect(
+        sink.keys.where((k) => !k.down).map((k) => k.key),
+        contains(0x10),
+        reason: 'shift should have been released first',
+      );
+      expect(sink.chords.single.modifiers, isEmpty);
+    });
+
+    test('brightness sends no keystroke — there is no key for it', () {
+      injector.apply(const SystemActionEvent(SystemAction.brightnessUp));
+      injector.apply(const SystemActionEvent(SystemAction.brightnessDown));
+      expect(sink.chords, isEmpty);
+      expect(sink.locked, 0);
+    });
+
+    test('a no-op action does nothing at all', () {
+      injector.apply(const SystemActionEvent(SystemAction.none));
+      expect(sink.chords, isEmpty);
+      expect(sink.keys, isEmpty);
     });
   });
 }

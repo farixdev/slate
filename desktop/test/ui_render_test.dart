@@ -18,6 +18,14 @@ import 'package:slate_ui/slate_ui.dart';
 
 /// A sink that records nothing, so a widget test never moves a real cursor.
 class _SilentSink implements InputSink {
+
+  @override
+  InputResult lockWorkStation() {
+    locked++;
+    return const InputResult.ok();
+  }
+
+  int locked = 0;
   @override
   InputResult moveRelative(int dx, int dy) => const InputResult.ok();
   @override

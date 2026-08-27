@@ -4,6 +4,7 @@ import 'package:slate_protocol/slate_protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
+  _systemActionTests();
   group('InputCodec round trip', () {
     test('cursor move survives encode and decode', () {
       const original = CursorMoveEvent(12.5, -7.25);
@@ -210,6 +211,45 @@ void main() {
       }
 
       expect(total, -1);
+    });
+  });
+}
+
+void _systemActionTests() {
+  group('SystemActionEvent', () {
+    test('round-trips every action', () {
+      for (final action in SystemAction.values) {
+        final encoded = InputCodec.encode(SystemActionEvent(action));
+        expect(encoded, hasLength(2), reason: '${action.wireName} frame size');
+        expect(InputCodec.decode(encoded), SystemActionEvent(action));
+      }
+    });
+
+    test('an unknown action decodes to null rather than throwing', () {
+      // What a computer running an older build sees when a newer phone sends a
+      // button it has never heard of. Dropping the frame keeps the session up.
+      final unknown = Uint8List.fromList([
+        InputOpcode.systemAction.value,
+        250, // no SystemAction will ever have this value
+      ]);
+      expect(InputCodec.decode(unknown), isNull);
+    });
+
+    test('action values are unique and stable', () {
+      // Renumbering these would silently repoint every saved gesture binding
+      // and every button on an already-installed phone.
+      final values = SystemAction.values.map((a) => a.value).toList();
+      expect(values.toSet(), hasLength(values.length));
+      expect(SystemAction.none.value, 0);
+      expect(SystemAction.back.value, 1);
+      expect(SystemAction.lockScreen.value, 13);
+    });
+
+    test('wire names are unique, and an unknown one falls back to none', () {
+      final names = SystemAction.values.map((a) => a.wireName).toList();
+      expect(names.toSet(), hasLength(names.length));
+      expect(SystemAction.fromWire('somethingElse'), SystemAction.none);
+      expect(SystemAction.fromWire(null), SystemAction.none);
     });
   });
 }

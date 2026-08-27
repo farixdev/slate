@@ -29,6 +29,7 @@ export 'src/json_read.dart';
 export 'src/messages/control_messages.dart';
 export 'src/messages/input_events.dart';
 export 'src/model/device.dart';
+export 'src/model/system_action.dart';
 export 'src/model/trackpad_settings.dart';
 export 'src/model/virtual_keys.dart';
 export 'src/protocol_version.dart';

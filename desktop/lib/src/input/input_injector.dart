@@ -3,6 +3,7 @@ import 'package:slate_protocol/slate_protocol.dart';
 import '../windows/win_input.dart';
 import '../windows/win_system.dart';
 import 'gesture_bindings.dart';
+import '../windows/brightness_controller.dart';
 import 'input_sink.dart';
 
 /// How much finger travel, in phone pixels, equals one wheel detent.
@@ -47,13 +48,19 @@ class InputInjector {
     InputSink? input,
     TrackpadSettings settings = TrackpadSettings.defaults,
     GestureBindings bindings = GestureBindings.defaults,
+    BrightnessController? brightness,
   }) : _input = input ?? WinInput(),
        _settings = settings,
-       _bindings = bindings {
+       _bindings = bindings,
+       // Optional so a test can construct an injector without one. Brightness
+       // is the only action that reaches outside this process, and a test has
+       // no business shelling out to PowerShell to prove a button works.
+       _brightness = brightness {
     _screen = WinSystem.virtualScreen();
   }
 
   final InputSink _input;
+  final BrightnessController? _brightness;
   TrackpadSettings _settings;
   GestureBindings _bindings;
   late VirtualScreen _screen;
@@ -86,6 +93,10 @@ class InputInjector {
 
   /// Buttons currently held down by this app.
   final Set<MouseButton> _heldButtons = {};
+
+  /// Virtual keys the phone is holding down — its latching modifiers, mostly.
+  /// Tracked so a system action can clear them before it fires.
+  final Set<int> _heldKeys = {};
 
   bool get hasHeldButtons => _heldButtons.isNotEmpty;
 
@@ -127,6 +138,8 @@ class InputInjector {
         _applyButton(button, action);
       case KeyEvent(:final virtualKey, :final action, :final modifiers):
         _applyKey(virtualKey, action, modifiers);
+      case SystemActionEvent(:final action):
+        _applySystemAction(action);
       case GestureEvent(:final kind, :final fingers):
         _applyGesture(kind, fingers);
       case TextInputEvent(:final text):
@@ -225,19 +238,67 @@ class InputInjector {
     switch (action) {
       case KeyAction.down:
         _record(_input.key(virtualKey, down: true));
+        // Remembered so a later system action can let go of it. The phone
+        // latches modifiers, and it is the only thing that knows they are down.
+        _heldKeys.add(virtualKey);
       case KeyAction.up:
         _record(_input.key(virtualKey, down: false));
+        _heldKeys.remove(virtualKey);
       case KeyAction.press:
         _record(_input.keyChord(virtualKey, modifiers: chordModifiers));
     }
   }
 
   void _applyGesture(GestureKind kind, int fingers) {
-    final action = _bindings.actionFor(kind, fingers);
+    _applySystemAction(_bindings.actionFor(kind, fingers));
+  }
+
+  /// Carries out a named action, however it happens to be done.
+  ///
+  /// Most are a keystroke. Two are not: locking the session is an API call, and
+  /// brightness has no keyboard path on Windows at all, so it goes to a
+  /// controller that talks to the display and is deliberately allowed to be
+  /// slow — it runs well away from the cursor path.
+  void _applySystemAction(SystemAction action) {
+    if (action == SystemAction.none) return;
+
+    /*
+      Anything the phone is holding down is released first.
+
+      The phone's key bar latches Ctrl, Shift, Alt and Win, and those stay held
+      on this end until it says otherwise. Without this, tapping Play/Pause
+      while Shift happens to be latched sends Shift+Play/Pause, and tapping
+      Screenshot sends Ctrl+Win+Shift+S. The user sees a button that works
+      sometimes.
+    */
+    _releaseHeldKeys();
+
+    switch (action) {
+      case SystemAction.lockScreen:
+        _record(_input.lockWorkStation());
+        return;
+      case SystemAction.brightnessUp:
+        _brightness?.nudge(1);
+        return;
+      case SystemAction.brightnessDown:
+        _brightness?.nudge(-1);
+        return;
+      default:
+        break;
+    }
+
     final chord = GestureBindings.chordFor(action);
     if (chord == null) return;
-
     _record(_input.keyChord(chord.virtualKey, modifiers: chord.modifiers));
+  }
+
+  /// Lets go of every key the phone is currently holding.
+  void _releaseHeldKeys() {
+    if (_heldKeys.isEmpty) return;
+    for (final key in _heldKeys.toList(growable: false)) {
+      _record(_input.key(key, down: false));
+    }
+    _heldKeys.clear();
   }
 
   void _applyText(String text) {
@@ -276,6 +337,7 @@ class InputInjector {
       _input.buttonUp(button.value);
     }
     _heldButtons.clear();
+    _releaseHeldKeys();
     _carryX = 0;
     _carryY = 0;
     _wheelCarryX = 0;

@@ -1,39 +1,6 @@
 import 'package:slate_protocol/slate_protocol.dart';
 import 'package:win32/win32.dart';
 
-/// A system action a multi-finger gesture can be bound to.
-///
-/// Actions are named by intent rather than by keystroke so the binding a user
-/// picks keeps working if the underlying shortcut ever has to change.
-enum GestureAction {
-  none('none', 'Do nothing'),
-  taskView('taskView', 'Task view'),
-  showDesktop('showDesktop', 'Show desktop'),
-  previousDesktop('previousDesktop', 'Previous desktop'),
-  nextDesktop('nextDesktop', 'Next desktop'),
-  switchApp('switchApp', 'Switch app'),
-  back('back', 'Back'),
-  forward('forward', 'Forward'),
-  volumeUp('volumeUp', 'Volume up'),
-  volumeDown('volumeDown', 'Volume down'),
-  mute('mute', 'Mute'),
-  playPause('playPause', 'Play / pause'),
-  copy('copy', 'Copy'),
-  paste('paste', 'Paste');
-
-  const GestureAction(this.wireName, this.label);
-
-  final String wireName;
-  final String label;
-
-  static GestureAction fromWire(String? value) {
-    for (final action in GestureAction.values) {
-      if (action.wireName == value) return action;
-    }
-    return GestureAction.none;
-  }
-}
-
 /// Identifies a gesture by its direction and how many fingers made it.
 ///
 /// Finger count is part of the key so that a two-finger swipe and a
@@ -77,7 +44,7 @@ class GestureTrigger {
   String toString() => label;
 }
 
-/// The keystroke a [GestureAction] resolves to on Windows.
+/// The keystroke a [SystemAction] resolves to on Windows.
 class KeyChord {
   const KeyChord(this.virtualKey, {this.modifiers = const []});
 
@@ -100,17 +67,17 @@ class GestureBindings {
   /// precision touchpad already does, so the gestures feel familiar rather
   /// than invented.
   static const GestureBindings defaults = GestureBindings({
-    'swipeUp_3': GestureAction.taskView,
-    'swipeDown_3': GestureAction.showDesktop,
-    'swipeLeft_3': GestureAction.previousDesktop,
-    'swipeRight_3': GestureAction.nextDesktop,
-    'swipeUp_4': GestureAction.volumeUp,
-    'swipeDown_4': GestureAction.volumeDown,
-    'swipeLeft_4': GestureAction.back,
-    'swipeRight_4': GestureAction.forward,
+    'swipeUp_3': SystemAction.taskView,
+    'swipeDown_3': SystemAction.showDesktop,
+    'swipeLeft_3': SystemAction.previousDesktop,
+    'swipeRight_3': SystemAction.nextDesktop,
+    'swipeUp_4': SystemAction.volumeUp,
+    'swipeDown_4': SystemAction.volumeDown,
+    'swipeLeft_4': SystemAction.back,
+    'swipeRight_4': SystemAction.forward,
   });
 
-  final Map<String, GestureAction> _bindings;
+  final Map<String, SystemAction> _bindings;
 
   /// Every trigger the settings UI should offer, in display order.
   static const List<GestureTrigger> configurableTriggers = [
@@ -124,13 +91,13 @@ class GestureBindings {
     GestureTrigger(GestureKind.swipeRight, 4),
   ];
 
-  GestureAction actionFor(GestureKind kind, int fingers) =>
-      _bindings[GestureTrigger(kind, fingers).wireName] ?? GestureAction.none;
+  SystemAction actionFor(GestureKind kind, int fingers) =>
+      _bindings[GestureTrigger(kind, fingers).wireName] ?? SystemAction.none;
 
-  GestureAction actionForTrigger(GestureTrigger trigger) =>
-      _bindings[trigger.wireName] ?? GestureAction.none;
+  SystemAction actionForTrigger(GestureTrigger trigger) =>
+      _bindings[trigger.wireName] ?? SystemAction.none;
 
-  GestureBindings withBinding(GestureTrigger trigger, GestureAction action) =>
+  GestureBindings withBinding(GestureTrigger trigger, SystemAction action) =>
       GestureBindings({..._bindings, trigger.wireName: action});
 
   Map<String, Object?> toJson() => {
@@ -138,38 +105,88 @@ class GestureBindings {
   };
 
   static GestureBindings fromJson(Map<String, Object?> json) {
-    final bindings = <String, GestureAction>{};
+    final bindings = <String, SystemAction>{};
     for (final trigger in configurableTriggers) {
       final raw = json[trigger.wireName];
       bindings[trigger.wireName] = raw is String
-          ? GestureAction.fromWire(raw)
+          ? SystemAction.fromWire(raw)
           : defaults.actionForTrigger(trigger);
     }
     return GestureBindings(bindings);
   }
 
-  /// The Windows keystroke for an action, or `null` when there is nothing to
-  /// press.
-  static KeyChord? chordFor(GestureAction action) => switch (action) {
-    GestureAction.none => null,
-    GestureAction.taskView => const KeyChord(VK_TAB, modifiers: [VK_LWIN]),
-    GestureAction.showDesktop => const KeyChord(0x44, modifiers: [VK_LWIN]),
-    GestureAction.previousDesktop => const KeyChord(
+  /// The Windows keystroke for an action, or `null` when there is no keystroke
+  /// that does it.
+  ///
+  /// `null` is not "unsupported" — it means this action is not a key press at
+  /// all. Locking the session and changing the panel brightness both have real
+  /// APIs behind them and no virtual key whatsoever, so they are dispatched by
+  /// the injector instead. See [needsSideEffect].
+  static KeyChord? chordFor(SystemAction action) => switch (action) {
+    SystemAction.none => null,
+
+    // Navigation. Alt+Left and Alt+Right rather than VK_BROWSER_BACK, because
+    // they also work in File Explorer and in apps that never thought about
+    // browser keys.
+    SystemAction.back => const KeyChord(VK_LEFT, modifiers: [VK_LMENU]),
+    SystemAction.forward => const KeyChord(VK_RIGHT, modifiers: [VK_LMENU]),
+
+    /*
+      Seeking is a bare arrow key, and this is the one binding worth explaining.
+
+      Windows has no "seek" input. The media keys next to Play/Pause are
+      track-level — on YouTube they load a different video, which is about the
+      worst thing a button labelled "back ten seconds" could do. Alt+arrow is
+      browser navigation, so it would leave the page mid-video. Ctrl and Shift
+      with arrows move the caret and select text.
+
+      A bare arrow seeks in the right direction in every player worth naming,
+      and its worst case is seeking a different *number of seconds* rather than
+      doing something destructive. How far it goes is up to the player: ten
+      seconds in Netflix, Twitch, Plex and Jellyfin, five in YouTube, three in
+      VLC. That is why nothing in this app promises a number.
+    */
+    SystemAction.seekBackward => const KeyChord(VK_LEFT),
+    SystemAction.seekForward => const KeyChord(VK_RIGHT),
+
+    SystemAction.playPause => const KeyChord(VK_MEDIA_PLAY_PAUSE),
+    SystemAction.previousTrack => const KeyChord(VK_MEDIA_PREV_TRACK),
+    SystemAction.nextTrack => const KeyChord(VK_MEDIA_NEXT_TRACK),
+
+    SystemAction.volumeUp => const KeyChord(VK_VOLUME_UP),
+    SystemAction.volumeDown => const KeyChord(VK_VOLUME_DOWN),
+    SystemAction.mute => const KeyChord(VK_VOLUME_MUTE),
+
+    // No keystroke exists for either of these.
+    SystemAction.brightnessUp => null,
+    SystemAction.brightnessDown => null,
+    SystemAction.lockScreen => null,
+
+    // Win+Shift+S opens the snip overlay and leaves the shot on the clipboard.
+    // Plain PrintScreen is less predictable: what it does now depends on a
+    // Windows setting the user may have changed.
+    SystemAction.screenshot => const KeyChord(0x53, modifiers: [VK_LWIN, VK_LSHIFT]),
+
+    SystemAction.taskView => const KeyChord(VK_TAB, modifiers: [VK_LWIN]),
+    SystemAction.switchApp => const KeyChord(VK_TAB, modifiers: [VK_LMENU]),
+    SystemAction.showDesktop => const KeyChord(0x44, modifiers: [VK_LWIN]),
+    SystemAction.previousDesktop => const KeyChord(
       VK_LEFT,
       modifiers: [VK_LWIN, VK_LCONTROL],
     ),
-    GestureAction.nextDesktop => const KeyChord(
+    SystemAction.nextDesktop => const KeyChord(
       VK_RIGHT,
       modifiers: [VK_LWIN, VK_LCONTROL],
     ),
-    GestureAction.switchApp => const KeyChord(VK_TAB, modifiers: [VK_LMENU]),
-    GestureAction.back => const KeyChord(VK_LEFT, modifiers: [VK_LMENU]),
-    GestureAction.forward => const KeyChord(VK_RIGHT, modifiers: [VK_LMENU]),
-    GestureAction.volumeUp => const KeyChord(VK_VOLUME_UP),
-    GestureAction.volumeDown => const KeyChord(VK_VOLUME_DOWN),
-    GestureAction.mute => const KeyChord(VK_VOLUME_MUTE),
-    GestureAction.playPause => const KeyChord(VK_MEDIA_PLAY_PAUSE),
-    GestureAction.copy => const KeyChord(0x43, modifiers: [VK_LCONTROL]),
-    GestureAction.paste => const KeyChord(0x56, modifiers: [VK_LCONTROL]),
+
+    SystemAction.copy => const KeyChord(0x43, modifiers: [VK_LCONTROL]),
+    SystemAction.paste => const KeyChord(0x56, modifiers: [VK_LCONTROL]),
   };
+
+  /// Actions the injector has to carry out itself, because no key press does
+  /// them.
+  static bool needsSideEffect(SystemAction action) =>
+      action == SystemAction.lockScreen ||
+      action == SystemAction.brightnessUp ||
+      action == SystemAction.brightnessDown;
 }

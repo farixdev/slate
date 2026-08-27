@@ -296,8 +296,8 @@ class _ActionPicker extends StatelessWidget {
     required this.theme,
   });
 
-  final GestureAction value;
-  final ValueChanged<GestureAction> onChanged;
+  final SystemAction value;
+  final ValueChanged<SystemAction> onChanged;
   final SlateThemeData theme;
 
   @override
@@ -311,7 +311,7 @@ class _ActionPicker extends StatelessWidget {
         border: Border.all(color: theme.colors.hairline),
       ),
       child: DropdownButtonHideUnderline(
-        child: DropdownButton<GestureAction>(
+        child: DropdownButton<SystemAction>(
           value: value,
           isDense: true,
           borderRadius: SlateRadius.allSm,
@@ -323,7 +323,7 @@ class _ActionPicker extends StatelessWidget {
           ),
           style: theme.text.caption.copyWith(color: theme.colors.textPrimary),
           items: [
-            for (final action in GestureAction.values)
+            for (final action in SystemAction.values)
               DropdownMenuItem(value: action, child: Text(action.label)),
           ],
           onChanged: (action) {

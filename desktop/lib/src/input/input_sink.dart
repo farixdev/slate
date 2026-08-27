@@ -56,5 +56,9 @@ abstract interface class InputSink {
   /// Types one UTF-16 code unit, independent of the keyboard layout.
   InputResult unicodeChar(int codeUnit);
 
+  /// Locks the session. An API call rather than a keystroke — Win+L never
+  /// reaches injected input, so sending it would quietly do nothing.
+  InputResult lockWorkStation();
+
   void dispose();
 }

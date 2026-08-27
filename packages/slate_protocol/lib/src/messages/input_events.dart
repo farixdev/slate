@@ -1,3 +1,4 @@
+import '../model/system_action.dart';
 import 'package:meta/meta.dart';
 
 /// Opcode byte that leads every binary input frame.
@@ -14,7 +15,8 @@ enum InputOpcode {
   key(0x06),
   gesture(0x07),
   scrollEnd(0x08),
-  text(0x09);
+  text(0x09),
+  systemAction(0x0A);
 
   const InputOpcode(this.value);
 
@@ -395,4 +397,33 @@ final class TextInputEvent extends InputEvent {
 
   @override
   String toString() => 'TextInputEvent(${text.length} chars)';
+}
+
+/// A request to perform a named action on the computer.
+///
+/// The counterpart to [GestureEvent], for the times when the phone already
+/// knows what it wants rather than describing a finger movement and letting
+/// the computer decide. A button labelled "Lock" means lock, on any binding.
+///
+/// It carries no keystroke. What a `screenshot` turns into is the computer's
+/// business, which is what keeps the two ends independent — and is the only
+/// way to express the things that are not keystrokes at all, like locking the
+/// session or changing the panel brightness.
+final class SystemActionEvent extends InputEvent {
+  const SystemActionEvent(this.action);
+
+  final SystemAction action;
+
+  @override
+  InputOpcode get opcode => InputOpcode.systemAction;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SystemActionEvent && other.action == action;
+
+  @override
+  int get hashCode => action.hashCode;
+
+  @override
+  String toString() => 'SystemActionEvent(${action.wireName})';
 }

@@ -33,8 +33,12 @@ class WinInput implements InputSink {
     _inputSize = sizeOf<INPUT>();
   }
 
-  /// The largest batch we ever send: a double click is four events.
-  static const int _maxBatch = 4;
+  /// The largest batch we ever send.
+  ///
+  /// Eight, because the widest chord is a modifier pair plus a key — Win, Ctrl,
+  /// Left, and their three releases is six — and a double click is four. The
+  /// buffer is allocated once, so the headroom costs nothing.
+  static const int _maxBatch = 8;
 
   late final Pointer<INPUT> _buffer;
   late final Pointer<POINT> _point;
@@ -163,18 +167,54 @@ class WinInput implements InputSink {
   InputResult keyChord(int virtualKey, {List<int> modifiers = const []}) {
     if (_disposed) return const InputResult.blocked(0);
 
-    for (final modifier in modifiers) {
-      final result = key(modifier, down: true);
-      if (result.isBlocked) {
-        _releaseAll(modifiers);
-        return result;
-      }
+    /*
+      The whole chord goes out in a single SendInput call.
+
+      Sending each key separately looks equivalent and is not. Windows treats
+      one call as one atomic block of input, and between two calls the user's
+      own keyboard can interleave — but the reason that matters here is the
+      Windows key. A Win press that the shell sees go down and up without
+      recognising a hotkey in between *is* the Start menu gesture. Issuing
+      Win+Shift+S as six separate calls gives the shell six chances to decide it
+      saw a bare Win tap, and the screenshot becomes the Start menu opening over
+      whatever the user was doing.
+
+      Modifiers are released in reverse order, which is what a real keyboard
+      does and what applications watching key state expect.
+    */
+    final needed = modifiers.length * 2 + 2;
+    if (needed > _maxBatch) {
+      // Not reachable with any chord this app defines, but a silent overflow
+      // would corrupt memory rather than fail a keystroke.
+      return const InputResult.blocked(0);
     }
 
-    final pressed = key(virtualKey, down: true);
-    key(virtualKey, down: false);
-    _releaseAll(modifiers);
-    return pressed;
+    var index = 0;
+    for (final modifier in modifiers) {
+      _writeKey(index++, modifier, down: true);
+    }
+    _writeKey(index++, virtualKey, down: true);
+    _writeKey(index++, virtualKey, down: false);
+    for (final modifier in modifiers.reversed) {
+      _writeKey(index++, modifier, down: false);
+    }
+
+    return _send(index);
+  }
+
+  /// Locks the session, as Win+L does.
+  ///
+  /// Deliberately the API and not the keystroke. Win+L is intercepted by the
+  /// operating system before any injected input reaches it, so sending it with
+  /// SendInput does nothing at all — one of those cases where the obvious
+  /// implementation looks right and silently is not.
+  @override
+  InputResult lockWorkStation() {
+    final ok = LockWorkStation();
+    if (ok == 0) {
+      return InputResult.blocked(GetLastError());
+    }
+    return const InputResult.ok();
   }
 
   /// Types a single character by its UTF-16 code unit, using a scan code so it
@@ -188,11 +228,6 @@ class WinInput implements InputSink {
     return _send(2);
   }
 
-  void _releaseAll(List<int> modifiers) {
-    for (final modifier in modifiers.reversed) {
-      key(modifier, down: false);
-    }
-  }
 
   void _writeMouse(
     int index, {

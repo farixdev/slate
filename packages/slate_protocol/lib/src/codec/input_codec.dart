@@ -5,6 +5,7 @@ import '../binary/byte_buffers.dart';
 import '../binary/fixed_point.dart';
 import '../errors.dart';
 import '../messages/input_events.dart';
+import '../model/system_action.dart';
 
 /// Binary codec for the input hot path.
 ///
@@ -45,6 +46,9 @@ abstract final class InputCodec {
 
       case ScrollEndEvent():
         break;
+
+      case SystemActionEvent(:final action):
+        writer.writeUint8(action.value);
 
       case ButtonEvent(:final button, :final action):
         writer.writeUint8(button.value);
@@ -155,6 +159,14 @@ abstract final class InputCodec {
           magnitudeY: magnitudeY,
         );
 
+      case InputOpcode.systemAction:
+        // An action this build has never heard of decodes to null, so the
+        // frame is dropped and the session carries on. That is the point: a
+        // newer phone may offer buttons this computer has no idea about.
+        final action = SystemAction.fromValue(reader.readUint8());
+        if (action == null) return null;
+        return SystemActionEvent(action);
+
       case InputOpcode.text:
         final length = reader.readUint16();
         final bytes = reader.readBytes(length);
@@ -175,6 +187,7 @@ abstract final class InputCodec {
     PingEvent() || PongEvent() => 13,
     KeyEvent() => 5,
     GestureEvent() => 7,
+    SystemActionEvent() => 2,
     TextInputEvent(:final text) => 3 + text.length * 2,
   };
 }
