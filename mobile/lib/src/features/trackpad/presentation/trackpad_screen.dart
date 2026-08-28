@@ -14,6 +14,7 @@ import '../../keyboard/presentation/keyboard_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../domain/gesture_engine.dart';
 import 'connection_header.dart';
+import 'control_strip.dart';
 import 'trackpad_buttons.dart';
 import 'trackpad_pad.dart';
 import 'trackpad_surface.dart';
@@ -178,6 +179,21 @@ class _TrackpadScreenState extends ConsumerState<TrackpadScreen>
     ).push(MaterialPageRoute<void>(builder: (_) => const KeyboardScreen()));
   }
 
+  /// Sends a named action to the computer.
+  ///
+  /// Deliberately a different path from the gesture engine: a button already
+  /// knows what it means, so there is nothing to interpret. The haptic is what
+  /// tells you the tap registered — the result of the action happens on a
+  /// screen you may not be looking at.
+  void _onSystemAction(SystemAction action) {
+    _connection.connection.send(SystemActionEvent(action));
+    // Locking is the one action here you cannot undo by tapping again, so it
+    // gets a firmer confirmation than the rest.
+    _feedback.play(
+      action == SystemAction.lockScreen ? HapticCue.medium : HapticCue.light,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = SlateTheme.of(context);
@@ -234,7 +250,15 @@ class _TrackpadScreenState extends ConsumerState<TrackpadScreen>
                           ),
                         ),
                         SizedBox(
-                          height: isLandscape ? SlateSpacing.sm : SlateSpacing.md,
+                          height: isLandscape ? SlateSpacing.xs : SlateSpacing.sm,
+                        ),
+                        ControlStrip(
+                          enabled: connected,
+                          compact: isLandscape,
+                          onAction: _onSystemAction,
+                        ),
+                        SizedBox(
+                          height: isLandscape ? SlateSpacing.xs : SlateSpacing.sm,
                         ),
                         TrackpadButtons(
                           enabled: connected,

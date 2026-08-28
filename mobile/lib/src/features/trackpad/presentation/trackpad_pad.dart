@@ -222,6 +222,10 @@ class _TrackpadPadState extends State<TrackpadPad>
                 state: widget.visual,
                 colors: theme.colors,
                 enabled: widget.enabled,
+                // Someone who gets motion sick from expanding rings has said
+                // so at the system level; there is no reason to make them say
+                // it again here.
+                reduceMotion: MediaQuery.disableAnimationsOf(context),
               ),
               child: widget.enabled
                   ? const SizedBox.expand()

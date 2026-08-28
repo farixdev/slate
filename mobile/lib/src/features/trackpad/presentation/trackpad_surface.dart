@@ -1,3 +1,5 @@
+import 'dart:ui' show PointMode;
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -59,6 +61,46 @@ class SurfaceVisualState extends ChangeNotifier {
   /// True while anything needs animating, so the owner can idle its ticker
   /// rather than burn a frame callback on a static screen.
   bool get needsTicking => ripples.isNotEmpty || touches.isNotEmpty;
+
+  Size? _gridSize;
+  Float32List? _gridPoints;
+
+  /// The grid's dot positions for a given surface size.
+  ///
+  /// Built once per size and kept, because the alternative is laying out a few
+  /// hundred points inside `paint()` on every frame — and `paint()` runs on the
+  /// same thread that is delivering pointer events. Anything expensive here
+  /// turns directly into cursor lag, which is the one thing this surface cannot
+  /// afford.
+  Float32List gridPoints(Size size) {
+    final cached = _gridPoints;
+    if (cached != null && _gridSize == size) return cached;
+
+    const spacing = 26.0;
+    final columns = (size.width / spacing).floor();
+    final rows = (size.height / spacing).floor();
+    if (columns < 2 || rows < 2) {
+      _gridSize = size;
+      return _gridPoints = Float32List(0);
+    }
+
+    // Centred, so the margin is even on both sides rather than all collecting
+    // at the right and bottom edges.
+    final offsetX = (size.width - (columns - 1) * spacing) / 2;
+    final offsetY = (size.height - (rows - 1) * spacing) / 2;
+
+    final points = Float32List(columns * rows * 2);
+    var i = 0;
+    for (var row = 0; row < rows; row++) {
+      for (var column = 0; column < columns; column++) {
+        points[i++] = offsetX + column * spacing;
+        points[i++] = offsetY + row * spacing;
+      }
+    }
+
+    _gridSize = size;
+    return _gridPoints = points;
+  }
 
   void touchDown(int pointer, Offset position) {
     touches[pointer] = SurfaceTouch(position: position, strength: 0.55);
@@ -132,6 +174,7 @@ class TrackpadPainter extends CustomPainter {
     required this.state,
     required this.colors,
     required this.enabled,
+    this.reduceMotion = false,
   }) : super(repaint: state);
 
   static const Duration rippleDuration = Duration(milliseconds: 520);
@@ -143,6 +186,14 @@ class TrackpadPainter extends CustomPainter {
   /// other end for a gesture to reach.
   final bool enabled;
 
+  /// Honours the system's "reduce motion" setting.
+  ///
+  /// The expanding rings are the part that moves for its own sake, so they go.
+  /// The light under the finger stays: it is not decoration but the only thing
+  /// telling you the surface is registering your touch at all, and removing it
+  /// would take away feedback from the people this setting exists to help.
+  final bool reduceMotion;
+
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
@@ -152,14 +203,89 @@ class TrackpadPainter extends CustomPainter {
     canvas.clipRRect(radius);
 
     _paintBed(canvas, bounds);
+    _paintGrid(canvas, size);
     if (enabled) {
       _paintTouchLight(canvas, bounds);
-      _paintRipples(canvas, bounds);
+      if (!reduceMotion) _paintRipples(canvas, bounds);
     }
     _paintVignette(canvas, bounds);
     _paintBevel(canvas, size);
 
     canvas.restore();
+  }
+
+
+  /*
+    The grid.
+
+    Two batched draws, never one per dot. The whole grid goes out dim in a
+    single `drawRawPoints`, and then only the handful of dots near a finger are
+    collected into a second, brighter call. Both are one canvas op regardless of
+    how many dots there are, and nothing here allocates a Paint, a Path or a
+    shader per frame.
+
+    The near-set is rebuilt each frame, which sounds like the expensive part and
+    is not: it is a few dozen points out of a few hundred, and the loop is plain
+    arithmetic over a Float32List.
+
+    Brightening is additive rather than a blur. A MaskFilter or a saveLayer here
+    would cost a full offscreen pass every frame on the raster thread, which is
+    exactly the sort of thing that makes a trackpad feel slow.
+  */
+  void _paintGrid(Canvas canvas, Size size) {
+    final points = state.gridPoints(size);
+    if (points.isEmpty) return;
+
+    final base = colors.textTertiary.withValues(
+      alpha: enabled ? (colors.isDark ? 0.11 : 0.09) : 0.05,
+    );
+
+    canvas.drawRawPoints(
+      PointMode.points,
+      points,
+      Paint()
+        ..color = base
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (!enabled || state.touches.isEmpty) return;
+
+    // How far a finger's influence reaches, and how many dots that can cover.
+    const reach = 78.0;
+    const reachSquared = reach * reach;
+
+    final near = <double>[];
+    for (var i = 0; i < points.length; i += 2) {
+      final x = points[i];
+      final y = points[i + 1];
+
+      var closest = double.infinity;
+      for (final touch in state.touches.values) {
+        final dx = x - touch.position.dx;
+        final dy = y - touch.position.dy;
+        final distance = dx * dx + dy * dy;
+        if (distance < closest) closest = distance;
+      }
+
+      if (closest < reachSquared) {
+        near..add(x)..add(y);
+      }
+    }
+
+    if (near.isEmpty) return;
+
+    canvas.drawRawPoints(
+      PointMode.points,
+      Float32List.fromList(near),
+      Paint()
+        ..color = colors.accent.withValues(alpha: 0.5)
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round
+        // Additive, so the dots gain light over the bed rather than being
+        // painted on top of it as flat colour.
+        ..blendMode = BlendMode.plus,
+    );
   }
 
   void _paintBed(Canvas canvas, Rect bounds) {
@@ -269,5 +395,6 @@ class TrackpadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(TrackpadPainter oldDelegate) =>
+      oldDelegate.reduceMotion != reduceMotion ||
       oldDelegate.colors != colors || oldDelegate.enabled != enabled;
 }
