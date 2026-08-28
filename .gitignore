@@ -35,3 +35,10 @@ mobile/ios/Flutter/Flutter.podspec
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Built binaries kept at the repository root for convenience. These are build
+# output, not source: they are rebuilt from the tree and would otherwise put
+# eighty megabytes into every clone.
+/Slate-windows-x64.zip
+/Slate-android.apk
+/Slate-windows/
