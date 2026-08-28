@@ -1,4 +1,39 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Networking.
+
+      Flutter's tooling adds INTERNET to the DEBUG manifest for you, which is
+      exactly the kind of convenience that hides bugs from tests until they
+      ship: the release build got nothing, opened its socket to the paired PC,
+      hit SecurityException, and closed before drawing the first frame. Since
+      the whole product is talking to a computer over the network, this cannot
+      be optional.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+      Discovery relies on mDNS/UDP over the local network. On Android 13+ the
+      device will refuse to talk on the local subnet without it, so the phone
+      finds no PC at all and pairing appears broken with no error to show.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <!--
+      Scanning the QR code that carries the pairing address and token.
+      Optional: the six-digit code works without the camera.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!--
+      The trackpad depends on this feeling immediate; without VIBRATE, taps
+      arrive with no haptic and everything feels wooden.
+    -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:label="Slate"
         android:name="${applicationName}"
