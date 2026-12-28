@@ -10,6 +10,24 @@ another.
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- A strip of buttons under the trackpad: back, forward, seek, play/pause, volume,
+  mute, brightness, Task View, screenshot and lock.
+- Every one of these actions can also be assigned to a three or four finger
+  gesture.
+- A dot grid on the trackpad that lights up under your finger.
+- Screen reader labels for every control, and support for the system's reduced
+  motion setting.
+
+### Fixed
+
+- The Android app closed as soon as it was opened.
+- The Windows program did not start because files were missing from the download.
+- Shortcuts that use the Win key could open the Start menu.
+
 ## [1.0.0] — 2026-08-26
 
 First public release. Protocol v1.
@@ -87,4 +105,5 @@ First public release. Protocol v1.
 - 279 automated tests, including an end-to-end suite that stands up the real
   server, drives it with the real client, and asks Windows where the cursor is.
 
+[Unreleased]: https://github.com/farixdev/slate/compare/v1.0.0...main
 [1.0.0]: https://github.com/farixdev/slate/releases/tag/v1.0.0
