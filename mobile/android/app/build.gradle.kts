@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// The release key lives outside the project: SLATE_KEY_PROPERTIES if it is set,
+// otherwise slate-signing/key.properties in your user folder.
+val keyFile = File(
+    System.getenv("SLATE_KEY_PROPERTIES")
+        ?: "${System.getProperty("user.home")}/slate-signing/key.properties",
+)
+val releaseKey = Properties().apply {
+    if (keyFile.exists()) keyFile.inputStream().use { load(it) }
 }
 
 android {
@@ -30,11 +42,27 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!releaseKey.isEmpty) {
+            create("release") {
+                storeFile = file(releaseKey.getProperty("storeFile"))
+                storePassword = releaseKey.getProperty("storePassword")
+                keyAlias = releaseKey.getProperty("keyAlias")
+                keyPassword = releaseKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key you can still build and run the app, but the
+            // result can't update a published copy.
+            signingConfig = if (releaseKey.isEmpty) {
+                logger.warn("No Slate release key found: signing with the debug key. Do not publish this APK.")
+                signingConfigs.getByName("debug")
+            } else {
+                signingConfigs.getByName("release")
+            }
         }
     }
 }

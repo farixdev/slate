@@ -54,6 +54,10 @@ cd mobile
 flutter build apk --release
 ```
 
+An APK you build yourself is signed with your own debug key, so it can't update a
+copy from Releases. Uninstall that one first. EdgeBrain Software's release key is
+kept outside this repository.
+
 The Windows program lands in `desktop/build/windows/x64/runner/Release/`. Ship
 the whole folder, because the `.exe` needs the files beside it.
 
