@@ -1,6 +1,6 @@
 name: slate_protocol
 description: Shared wire protocol for the slate wireless trackpad (mobile client <-> Windows companion).
-version: 1.0.0
+version: 1.1.0
 publish_to: none
 
 environment:

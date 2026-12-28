@@ -278,7 +278,7 @@ const DeviceIdentity _probeIdentity = DeviceIdentity(
   name: 'slate probe',
   platform: DevicePlatform.unknown,
   osLabel: 'CLI',
-  appVersion: '1.0.0',
+  appVersion: '1.1.0',
 );
 
 /// Command line options, parsed by hand.

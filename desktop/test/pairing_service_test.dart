@@ -9,6 +9,8 @@ import 'package:slate_desktop/src/pairing/paired_device_store.dart';
 import 'package:slate_desktop/src/pairing/pairing_service.dart';
 import 'package:slate_protocol/slate_protocol.dart';
 
+import 'temp_directory.dart';
+
 const _phone = DeviceIdentity(
   id: 'phone-1',
   name: 'Test Phone',
@@ -32,7 +34,7 @@ void main() {
 
   tearDown(() async {
     pairing.dispose();
-    await directory.delete(recursive: true);
+    await deleteTemporaryDirectory(directory);
   });
 
   group('pairing attempts', () {

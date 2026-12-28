@@ -165,7 +165,7 @@ class SettingsScreen extends ConsumerWidget {
                     const SizedBox(height: SlateSpacing.xxxl),
                     Center(
                       child: Text(
-                        'slate 1.0.0',
+                        'slate 1.1.0',
                         style: theme.text.caption.copyWith(
                           color: theme.colors.textTertiary,
                         ),

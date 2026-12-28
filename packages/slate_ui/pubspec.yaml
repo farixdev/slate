@@ -1,6 +1,6 @@
 name: slate_ui
 description: The slate design system — colour, type, spacing, motion, and the shared component set used by both the phone app and the Windows companion.
-version: 1.0.0
+version: 1.1.0
 publish_to: none
 
 environment:

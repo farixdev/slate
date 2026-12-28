@@ -12,6 +12,8 @@ another.
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-28
+
 ### Added
 
 - A strip of buttons under the trackpad: back, forward, seek, play/pause, volume,
@@ -27,6 +29,11 @@ another.
 - The Android app closed as soon as it was opened.
 - The Windows program did not start because files were missing from the download.
 - Shortcuts that use the Win key could open the Start menu.
+
+### Good to know
+
+- If you have 1.0.0 on your phone, uninstall it before installing this version.
+  Android won't update over it because the two are signed with different keys.
 
 ## [1.0.0] — 2026-08-26
 
@@ -105,5 +112,6 @@ First public release. Protocol v1.
 - 279 automated tests, including an end-to-end suite that stands up the real
   server, drives it with the real client, and asks Windows where the cursor is.
 
-[Unreleased]: https://github.com/farixdev/slate/compare/v1.0.0...main
+[Unreleased]: https://github.com/farixdev/slate/compare/v1.1.0...main
+[1.1.0]: https://github.com/farixdev/slate/releases/tag/v1.1.0
 [1.0.0]: https://github.com/farixdev/slate/releases/tag/v1.0.0

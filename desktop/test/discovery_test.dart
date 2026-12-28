@@ -8,6 +8,8 @@ import 'package:slate_client/slate_client.dart';
 import 'package:slate_desktop/src/app/companion_host.dart';
 import 'package:slate_protocol/slate_protocol.dart';
 
+import 'temp_directory.dart';
+
 /// Discovery over a real UDP socket.
 ///
 /// Runs the actual responder and the actual client against the loopback
@@ -26,7 +28,7 @@ void main() {
   tearDown(() async {
     await host.stop();
     host.dispose();
-    await dataDirectory.delete(recursive: true);
+    await deleteTemporaryDirectory(dataDirectory);
   });
 
   test('a phone finds the companion by broadcasting a probe', () async {

@@ -9,6 +9,8 @@ import 'package:slate_desktop/src/app/companion_host.dart';
 import 'package:slate_desktop/src/windows/win_input.dart';
 import 'package:slate_protocol/slate_protocol.dart';
 
+import 'temp_directory.dart';
+
 /// The full pipeline, end to end, against the real Windows cursor.
 ///
 /// This is the test that matters most. It stands up the actual companion —
@@ -85,7 +87,7 @@ void main() {
     await phone.dispose();
     await host.stop();
     host.dispose();
-    await dataDirectory.delete(recursive: true);
+    await deleteTemporaryDirectory(dataDirectory);
   });
 
   test('an unpaired phone cannot move the cursor', () async {

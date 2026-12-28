@@ -16,6 +16,8 @@ import 'package:slate_desktop/src/ui/providers.dart';
 import 'package:slate_protocol/slate_protocol.dart';
 import 'package:slate_ui/slate_ui.dart';
 
+import 'temp_directory.dart';
+
 /// A sink that records nothing, so a widget test never moves a real cursor.
 class _SilentSink implements InputSink {
 
@@ -82,7 +84,7 @@ void main() {
   tearDown(() async {
     await host.stop();
     host.dispose();
-    await directory.delete(recursive: true);
+    await deleteTemporaryDirectory(directory);
   });
 
   Widget wrap(Widget page) {

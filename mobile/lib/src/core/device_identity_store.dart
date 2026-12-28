@@ -46,7 +46,7 @@ class DeviceIdentityStore {
       name: name,
       platform: _platform,
       osLabel: await _osLabel(),
-      appVersion: '1.0.0',
+      appVersion: '1.1.0',
     );
     return _cached!;
   }
