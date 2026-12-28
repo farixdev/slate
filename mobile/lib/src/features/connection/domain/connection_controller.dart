@@ -291,8 +291,18 @@ class ConnectionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _disposed = false;
+
+  /// Screens stop the search as they close, and that finishes a moment later.
+  /// When the whole app is closing, this object is already gone by then.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     unawaited(_statusSubscription.cancel());
     unawaited(_eventSubscription.cancel());
     unawaited(_discoverySubscription.cancel());

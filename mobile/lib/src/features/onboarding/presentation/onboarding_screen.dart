@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slate_ui/slate_ui.dart';
 
 import '../../../app/providers.dart';
-import '../../connection/presentation/connect_screen.dart';
 import 'onboarding_art.dart';
 
 /// One page of the introduction.
@@ -82,16 +81,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Future<void> _finish() async {
-    await ref.read(preferencesProvider).completeOnboarding();
-    if (!mounted) return;
-
-    await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => const ConnectScreen(isFirstRun: true),
-      ),
-    );
-  }
+  /// Marks the introduction as seen.
+  ///
+  /// The app's home depends on that flag, so this alone swaps this screen for
+  /// the connect screen. Navigating as well would build a second one.
+  Future<void> _finish() => ref.read(preferencesProvider).completeOnboarding();
 
   @override
   Widget build(BuildContext context) {

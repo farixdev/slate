@@ -65,7 +65,16 @@ class DiscoveredComputer {
 /// them mean "no computers found", which the UI already knows how to explain,
 /// alongside the manual-address and QR paths that do not need discovery at all.
 class DiscoveryClient {
-  DiscoveryClient({required this.deviceId});
+  DiscoveryClient({
+    required this.deviceId,
+    @visibleForTesting Future<RawDatagramSocket> Function()? bindSocket,
+  }) : _bindSocket = bindSocket ?? _bindAnyPort;
+
+  // Port 0: bind an ephemeral port rather than competing for the well-known
+  // one, which the desktop companion may already hold on this machine, and
+  // tell the desktop where to reply.
+  static Future<RawDatagramSocket> _bindAnyPort() =>
+      RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
 
   /// How often a probe goes out while discovery is running.
   static const Duration probeInterval = Duration(milliseconds: 1200);
@@ -74,8 +83,16 @@ class DiscoveryClient {
   static const Duration staleAfter = Duration(seconds: 12);
 
   final String deviceId;
+  final Future<RawDatagramSocket> Function() _bindSocket;
 
   RawDatagramSocket? _socket;
+
+  /// The start in progress, shared by everyone who asks while it is running.
+  Future<bool>? _starting;
+
+  /// Counts calls to [stop], so a start that was overtaken by one can tell.
+  int _stops = 0;
+
   Timer? _probeTimer;
   Timer? _sweepTimer;
 
@@ -84,6 +101,7 @@ class DiscoveryClient {
       StreamController<List<DiscoveredComputer>>.broadcast();
 
   bool _isRunning = false;
+  bool _isReopening = false;
 
   bool get isRunning => _isRunning;
 
@@ -94,34 +112,33 @@ class DiscoveryClient {
       _found.values.toList(growable: false)
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-  /// Starts probing. Safe to call when already running.
+  /// Starts probing. Safe to call when already running or already starting.
   ///
   /// Returns whether a socket could be bound. `false` means the UI should go
   /// straight to offering manual connection.
-  Future<bool> start() async {
-    if (_isRunning) return true;
+  Future<bool> start() {
+    if (_isRunning) return Future.value(true);
+    final underway = _starting;
+    if (underway != null) return underway;
 
+    final attempt = _open();
+    _starting = attempt;
+    return attempt.whenComplete(() {
+      if (identical(_starting, attempt)) _starting = null;
+    });
+  }
+
+  Future<bool> _open() async {
+    final stops = _stops;
     try {
-      // Port 0: bind an ephemeral port rather than competing for the
-      // well-known one, which the desktop companion may already hold on this
-      // machine, and tell the desktop where to reply.
-      final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-      socket.broadcastEnabled = true;
-
-      try {
-        socket.joinMulticast(InternetAddress(kDiscoveryMulticastGroup));
-      } on OSError {
-        // Broadcast alone still works on most networks.
-      } on SocketException {
-        // As above.
+      final socket = await _bindSocket();
+      if (stops != _stops) {
+        // Stopped while the socket was opening. Nothing failed, but nobody
+        // wants this socket any more.
+        socket.close();
+        return true;
       }
-
-      _socket = socket;
-      socket.listen(
-        _handleSocketEvent,
-        onError: (Object _) {},
-        cancelOnError: false,
-      );
+      _use(socket);
 
       _isRunning = true;
       _probeTimer = Timer.periodic(probeInterval, (_) => _sendProbe());
@@ -129,15 +146,66 @@ class DiscoveryClient {
       _sendProbe();
       return true;
     } on SocketException {
+      if (stops != _stops) return true;
       _isRunning = false;
       return false;
     }
   }
 
-  void _handleSocketEvent(RawSocketEvent event) {
+  void _use(RawDatagramSocket socket) {
+    socket.broadcastEnabled = true;
+
+    try {
+      socket.joinMulticast(InternetAddress(kDiscoveryMulticastGroup));
+    } on OSError {
+      // Broadcast alone still works on most networks.
+    } on SocketException {
+      // As above.
+    }
+
+    _socket = socket;
+    socket.listen(
+      (event) => _handleSocketEvent(socket, event),
+      onError: (Object _) {},
+      // Dart closes the socket after any failed send, which is what happens
+      // while Wi-Fi is off. Letting go of it here makes the next probe open
+      // another, so the search recovers when the network does.
+      onDone: () {
+        if (identical(_socket, socket)) _socket = null;
+      },
+      cancelOnError: false,
+    );
+  }
+
+  Future<void> _reopen() async {
+    if (_isReopening) return;
+    _isReopening = true;
+
+    final stops = _stops;
+    try {
+      final socket = await _bindSocket();
+      if (stops != _stops) {
+        socket.close();
+        return;
+      }
+      _use(socket);
+      _sendProbe();
+    } on SocketException {
+      // Still no network. The next probe tries again.
+    } finally {
+      _isReopening = false;
+    }
+  }
+
+  /// Reads from the socket that raised the event, never from [_socket].
+  ///
+  /// Dart repeats a read event until its datagram is taken. Reading a different
+  /// socket leaves it waiting, and the repeats then run back to back and freeze
+  /// the app.
+  void _handleSocketEvent(RawDatagramSocket socket, RawSocketEvent event) {
     if (event != RawSocketEvent.read) return;
 
-    final datagram = _socket?.receive();
+    final datagram = socket.receive();
     if (datagram == null) return;
 
     final packet = DiscoveryPacket.decode(datagram.data);
@@ -169,7 +237,10 @@ class DiscoveryClient {
 
   void _sendProbe() {
     final socket = _socket;
-    if (socket == null) return;
+    if (socket == null) {
+      if (_isRunning) unawaited(_reopen());
+      return;
+    }
 
     final probe = DiscoveryPacket.probe(
       deviceId: deviceId,
@@ -207,6 +278,8 @@ class DiscoveryClient {
   }
 
   Future<void> stop() async {
+    _stops++;
+    _starting = null;
     _probeTimer?.cancel();
     _sweepTimer?.cancel();
     _probeTimer = null;

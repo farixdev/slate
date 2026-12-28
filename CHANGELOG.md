@@ -27,6 +27,9 @@ another.
 ### Fixed
 
 - The Android app closed as soon as it was opened.
+- The Android app froze after the introduction when Slate was already running on
+  a PC on the same network.
+- The search for computers stopped for good if Wi-Fi dropped while it was running.
 - The Windows program did not start because files were missing from the download.
 - Shortcuts that use the Win key could open the Start menu.
 
