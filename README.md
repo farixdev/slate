@@ -61,6 +61,10 @@ kept outside this repository.
 The Windows program lands in `desktop/build/windows/x64/runner/Release/`. Ship
 the whole folder, because the `.exe` needs the files beside it.
 
+Before you zip it, copy `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`
+from the Microsoft Visual C++ runtime into that folder. Without them, Slate won't
+open on a PC that doesn't already have the runtime.
+
 ## Project layout
 
 | Folder | What it is |
